@@ -5233,12 +5233,14 @@ bracket_addr_ok(const char *s, const char *eos)
 }
 
 static int
-parse_authority(struct evhttp_uri *uri, char *s, char *eos, unsigned *flags)
+parse_authority(struct evhttp_uri *uri, char *s, char **peos, unsigned *flags)
 {
 	size_t len;
 	char *cp, *port;
+	char *eos;
 
-	EVUTIL_ASSERT(eos);
+	EVUTIL_ASSERT(peos && *peos);
+	eos = *peos;
 	if (eos == s) {
 		uri->host = mm_strdup("");
 		if (uri->host == NULL) {
@@ -5270,6 +5272,11 @@ parse_authority(struct evhttp_uri *uri, char *s, char *eos, unsigned *flags)
 		if (e) {
 			*e = '\0';
 			uri->unixsocket = mm_strdup(cp + 5);
+			if (uri->unixsocket == NULL) {
+				event_warn("%s: strdup", __func__);
+				return -1;
+			}
+			*peos = e + 1;
 			return 0;
 		} else {
 			return -1;
@@ -5451,7 +5458,7 @@ evhttp_uri_parse_with_flags(const char *source_uri, unsigned flags)
 		readp += 2;
 		authority = readp;
 		path = end_of_authority(readp);
-		if (parse_authority(uri, authority, path, &uri->flags) < 0)
+		if (parse_authority(uri, authority, &path, &uri->flags) < 0)
 			goto err;
 		readp = path;
 		got_authority = 1;
@@ -5543,7 +5550,7 @@ evhttp_uri_parse_authority(char *source_uri, unsigned flags)
 	uri->flags = flags;
 
 	end = end_of_authority(source_uri);
-	if (parse_authority(uri, source_uri, end, &uri->flags) < 0)
+	if (parse_authority(uri, source_uri, &end, &uri->flags) < 0)
 		goto err;
 
 	uri->path = mm_strdup("");
